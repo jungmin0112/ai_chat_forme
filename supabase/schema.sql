@@ -14,6 +14,11 @@ create index if not exists messages_room_id_idx on public.messages (room, id);
 
 alter table public.messages enable row level security;
 
+-- anon 역할에 테이블 접근 권한 부여 (RLS 정책과 함께 있어야 실제로 읽고 쓸 수 있다)
+grant usage on schema public to anon, authenticated;
+grant select, insert on public.messages to anon, authenticated;
+grant usage, select on sequence public.messages_id_seq to anon, authenticated;
+
 -- 누구나 읽기
 drop policy if exists "messages readable by anyone" on public.messages;
 create policy "messages readable by anyone"
