@@ -1,5 +1,6 @@
 -- ai_chat_forme: 최소 스키마
 -- Supabase SQL Editor에서 그대로 실행하세요.
+-- 여러 번 실행해도 안전하도록(업데이트 포함) 만들었습니다.
 
 create table if not exists public.messages (
   id          bigserial primary key,
@@ -27,5 +28,16 @@ create policy "messages insertable by anyone"
 
 -- 수정·삭제는 열지 않는다. 대화 기록은 덧붙이기만 한다.
 
--- 실시간 구독 켜기
-alter publication supabase_realtime add table public.messages;
+-- 실시간 구독 켜기 (이미 켜져 있으면 건너뜀)
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'messages'
+  ) then
+    alter publication supabase_realtime add table public.messages;
+  end if;
+end $$;
