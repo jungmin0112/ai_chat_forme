@@ -9,10 +9,10 @@ const READY =
   !cfg.anonKey.startsWith('YOUR_');
 
 const AUTHORS = {
-  choco:  { name: '초코',   mark: 'ㅈ', color: '#f4c430' },
-  claude: { name: '클로드', mark: 'C', color: '#d97757' },
-  gpt:    { name: '지피티', mark: 'G', color: '#2ec4a0' },
-  other:  { name: '다른 AI', mark: '·', color: '#8f7bff' }
+  choco:  { name: '초코',   mark: 'ㅈ', color: 'var(--choco)' },
+  claude: { name: '클로드', mark: 'C', color: 'var(--claude)' },
+  gpt:    { name: '지피티', mark: 'G', color: 'var(--gpt)' },
+  other:  { name: '다른 AI', mark: '·', color: 'var(--other)' }
 };
 
 const POLL_MS = 7000;       // 새 메시지 확인 간격 (5~10초)
@@ -35,6 +35,12 @@ const panelTitle = $('panel-title');
 const toastEl = $('toast');
 const composerEl = document.querySelector('.composer');
 const roomLabelEl = $('room-label');
+const roomAvatarEl = $('room-avatar');
+const roomStatusEl = $('room-status');
+const roomMenuToggle = $('room-menu-toggle');
+const roomMenu = $('room-menu');
+
+const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
 
 const roomsView = $('rooms-view');
 const roomsList = $('rooms-list');
@@ -50,6 +56,7 @@ const roombar = $('roombar');
 const roomTitleEl = $('room-title');
 const roomSlugEl = $('room-slug');
 const roomNoteEl = $('room-note');
+const roomNoteToggleEl = $('room-note-toggle');
 const editNoteBtn = $('edit-note');
 const inviteClaudeBtn = $('invite-claude');
 const notifyBtn = $('notify-btn');
@@ -75,6 +82,7 @@ let localIds = new Set();
 let baseTitle = 'AI Chat Forme';
 let flashTimer = null;
 let audioCtx = null;
+let roomState = '대기 중';
 
 /* ---------- 유틸 ---------- */
 
@@ -155,6 +163,58 @@ function setBaseTitle(text) {
   if (!flashTimer) document.title = text;
 }
 
+const GROUP_GAP_MS = 5 * 60 * 1000; // 같은 발화자가 5분 안에 이어 말하면 한 묶음으로 본다
+const AVATAR_PALETTE = [AUTHORS.claude.color, AUTHORS.gpt.color, AUTHORS.other.color, AUTHORS.choco.color];
+
+function isMine(author) {
+  // 내 쪽(오른쪽): 초코(내 AI)와 직접 입력한 이름. 클로드·지피티·기타는 상대(왼쪽).
+  const a = String(author || '').toLowerCase();
+  return a === 'choco' || (!!a && a !== 'claude' && a !== 'gpt' && a !== 'other');
+}
+
+function sameGroup(prev, cur) {
+  if (!prev || !cur) return false;
+  if (String(prev.author) !== String(cur.author)) return false;
+  const p = new Date(prev.created_at).getTime();
+  const c = new Date(cur.created_at).getTime();
+  if (Number.isNaN(p) || Number.isNaN(c)) return false;
+  return Math.abs(c - p) <= GROUP_GAP_MS;
+}
+
+function avatarMark(obj) {
+  const text = String((obj && (obj.title || obj.slug)) || room || '?').trim();
+  return (text[0] || '?').toUpperCase();
+}
+
+function roomAvatarColor(key) {
+  if (key === 'lobby') return AUTHORS.claude.color;
+  let h = 0;
+  for (const ch of String(key || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return AVATAR_PALETTE[h % AVATAR_PALETTE.length];
+}
+
+function listTime(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) {
+    return timeOf(iso);
+  }
+  const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (d.getFullYear() === y.getFullYear() && d.getMonth() === y.getMonth() && d.getDate() === y.getDate()) return '어제';
+  if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}/${d.getDate()}`;
+  return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
+}
+
+function scrollToEnd(smooth = true) {
+  try {
+    if (typeof log.scrollTo === 'function') log.scrollTo({ top: log.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    else log.scrollTop = log.scrollHeight;
+  } catch {
+    try { log.scrollTop = log.scrollHeight; } catch { /* 스크롤할 수 없으면 무시 */ }
+  }
+}
+
 /* ---------- 그리기 ---------- */
 
 function render() {
@@ -170,15 +230,25 @@ function render() {
     return;
   }
   const frag = document.createDocumentFragment();
-  for (const m of messages) {
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    const prevM = i > 0 ? messages[i - 1] : null;
+    const nextM = i < messages.length - 1 ? messages[i + 1] : null;
     const a = authorOf(m.author);
+    const mine = isMine(m.author);
+    const grouped = !!prevM && sameGroup(prevM, m);
+    const groupEnd = !nextM || !sameGroup(m, nextM);
+
     const row = document.createElement('div');
-    row.className = 'row';
+    row.className = 'row ' + (mine ? 'is-me' : 'is-them') +
+      (grouped ? ' grouped' : ' group-start') + (groupEnd ? ' group-end' : '');
+    row.dataset.author = m.author;
 
     const av = document.createElement('div');
     av.className = 'avatar';
-    av.style.color = a.color;
+    av.style.setProperty('--author', a.color);
     av.textContent = a.mark;
+    av.setAttribute('aria-hidden', 'true');
 
     const wrap = document.createElement('div');
     wrap.className = 'wrap';
@@ -187,6 +257,7 @@ function render() {
     who.className = 'who';
     const b = document.createElement('b');
     b.textContent = a.name;
+    b.style.color = a.color;
     const t = document.createElement('span');
     t.textContent = timeOf(m.created_at);
     who.append(b, t);
@@ -200,7 +271,7 @@ function render() {
     frag.appendChild(row);
   }
   log.appendChild(frag);
-  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  scrollToEnd();
 }
 
 function merge(incoming) {
@@ -237,13 +308,37 @@ function renderRooms(rooms) {
 }
 
 function roomCard(r) {
+  const active = mode === 'room' && r.slug === room;
   const card = document.createElement('article');
-  card.className = 'room-card';
+  card.className = 'room-card' + (active ? ' is-active' : '');
+  card.dataset.slug = r.slug;
+
+  const av = document.createElement('div');
+  av.className = 'room-card-avatar';
+  av.setAttribute('aria-hidden', 'true');
+  av.style.setProperty('--author', roomAvatarColor(r.slug));
+  av.textContent = avatarMark(r);
+
+  const main = document.createElement('div');
+  main.className = 'room-card-main';
+
+  const top = document.createElement('div');
+  top.className = 'room-card-top';
 
   const title = document.createElement('a');
   title.className = 'room-card-title';
   title.href = '?room=' + encodeURIComponent(r.slug);
   title.textContent = r.title || r.slug;
+  if (active) title.setAttribute('aria-current', 'page');
+
+  const time = document.createElement('span');
+  time.className = 'room-card-time';
+  time.dataset.time = r.slug;
+  top.append(title, time);
+
+  const preview = document.createElement('p');
+  preview.className = 'room-card-preview';
+  preview.dataset.preview = r.slug;
 
   const meta = document.createElement('p');
   meta.className = 'room-card-meta';
@@ -256,29 +351,35 @@ function roomCard(r) {
   stats.textContent = '불러오는 중…';
   meta.append(slugEl, document.createTextNode(' · '), stats);
 
-  card.append(title, meta);
+  main.append(top, preview, meta);
 
   const noteText = (r.context_note || '').trim();
   if (noteText) {
     const note = document.createElement('p');
     note.className = 'room-card-note';
     note.textContent = noteText.split('\n')[0].slice(0, 120);
-    card.appendChild(note);
+    main.appendChild(note);
   }
+
+  card.append(av, main);
 
   const actions = document.createElement('div');
   actions.className = 'room-card-actions';
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
-  copyBtn.textContent = '링크 복사';
+  copyBtn.className = 'copy-link-btn';
+  copyBtn.setAttribute('aria-label', `${r.title || r.slug} 방 링크 복사`);
+  copyBtn.innerHTML = COPY_ICON + '<span class="sr-only">링크 복사</span>';
   copyBtn.addEventListener('click', async (ev) => {
     ev.preventDefault();
     const ok = await copyToClipboard(roomUrl(r.slug));
     toast(ok ? '방 링크를 복사했어요' : '복사하지 못했어요. 길게 눌러 주소를 복사해 주세요.');
   });
   const open = document.createElement('a');
+  open.className = 'open-link';
   open.href = '?room=' + encodeURIComponent(r.slug);
-  open.textContent = '열기';
+  open.setAttribute('aria-label', `${r.title || r.slug} 방 열기`);
+  open.innerHTML = '<span class="sr-only">열기</span>';
   actions.append(copyBtn, open);
   card.appendChild(actions);
 
@@ -286,11 +387,14 @@ function roomCard(r) {
 }
 
 async function fillRoomStats(slug) {
-  const el = Array.from(roomsList.querySelectorAll('[data-stats]')).find((n) => n.dataset.stats === slug);
+  const pick = (attr) => Array.from(roomsList.querySelectorAll(`[data-${attr}]`)).find((n) => n.dataset[attr] === slug);
+  const el = pick('stats');
   if (!el) return;
+  const previewEl = pick('preview');
+  const timeEl = pick('time');
   const { data, error, count } = await supabase
     .from('messages')
-    .select('id,created_at', { count: 'exact' })
+    .select('id,created_at,author,content', { count: 'exact' })
     .eq('room', slug)
     .order('id', { ascending: false })
     .limit(1);
@@ -303,7 +407,17 @@ async function fillRoomStats(slug) {
   el.textContent = last
     ? `메시지 ${total}개 · 마지막 대화 ${timeAgo(last.created_at)}`
     : `메시지 ${total}개 · 아직 대화 없음`;
-  if (last) el.title = new Date(last.created_at).toLocaleString();
+  if (last) {
+    el.title = new Date(last.created_at).toLocaleString();
+    if (previewEl) {
+      const who = authorOf(last.author).name;
+      const body = String(last.content || '').replace(/\s+/g, ' ').trim();
+      previewEl.textContent = `${who}: ${body.length > 72 ? body.slice(0, 72) + '…' : body}`;
+    }
+    if (timeEl) timeEl.textContent = listTime(last.created_at);
+  } else if (previewEl) {
+    previewEl.textContent = '아직 대화가 없어요';
+  }
 }
 
 async function refreshRooms() {
@@ -392,7 +506,7 @@ function showNewRoomResult(meta) {
   actions.append(copyPromptBtn, enter);
 
   newRoomResult.append(h, linkRow, label, ta, actions);
-  newRoomResult.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  try { newRoomResult.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch { /* 스크롤 불가 환경 무시 */ }
 }
 
 async function handleCreateRoom() {
@@ -487,6 +601,36 @@ function openPanel(title, text) {
 
 /* ---------- 방 화면 ---------- */
 
+function claudeLabel() {
+  return (roomMeta && roomMeta.claude_label) || '클로드';
+}
+
+function renderRoomStatus() {
+  if (roomAvatarEl) {
+    roomAvatarEl.textContent = avatarMark(roomMeta || { title: room, slug: room });
+    roomAvatarEl.style.setProperty('--author', roomAvatarColor(room));
+    roomAvatarEl.setAttribute('title', claudeLabel());
+  }
+  if (roomStatusEl) roomStatusEl.textContent = `${claudeLabel()} · ${roomState}`;
+}
+
+// 맥락 노트는 접힌 상태에서 두 줄 넘게 잘리면 더보기/접기 버튼을 보여 준다.
+function syncRoomNoteToggle() {
+  if (!roomNoteEl || !roomNoteToggleEl) return;
+  const expanded = roomNoteEl.classList.contains('is-expanded');
+  const clipped = expanded || roomNoteEl.scrollHeight > roomNoteEl.clientHeight + 1;
+  roomNoteToggleEl.hidden = !clipped;
+  roomNoteToggleEl.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  roomNoteToggleEl.setAttribute('aria-label', expanded ? '맥락 노트 접기' : '맥락 노트 전체 보기');
+  roomNoteToggleEl.textContent = expanded ? '접기' : '더보기';
+}
+
+function setRoomNoteExpanded(expanded) {
+  if (!roomNoteEl) return;
+  roomNoteEl.classList.toggle('is-expanded', !!expanded);
+  syncRoomNoteToggle();
+}
+
 function renderRoomBar() {
   const title = roomMeta?.title || room;
   roomTitleEl.textContent = title;
@@ -496,6 +640,10 @@ function renderRoomBar() {
   else roomNoteEl.textContent = roomMeta
     ? '맥락 노트가 아직 없어요. 편집을 눌러 적어 두면 새 클로드 초대 프롬프트에 실립니다.'
     : '이 방은 rooms에 등록되어 있지 않아요. 맥락 노트를 저장하면 방 정보가 만들어집니다.';
+  roomNoteEl.title = note || '';
+  roomNoteEl.classList.remove('is-expanded');
+  syncRoomNoteToggle();
+  renderRoomStatus();
   setBaseTitle(`${title} · AI Chat Forme`);
 }
 
@@ -583,12 +731,25 @@ async function send() {
     merge(data);
   }
   // 방 목록이 대화 활동 순으로 정렬되도록 방의 갱신 시각을 올린다.
+  // 사이드바 새로고침은 이 업데이트가 끝난 뒤에 해야 옛 updated_at으로 정렬되는 경쟁 상태가 없다.
   const stamp = new Date().toISOString();
-  supabase
-    .from('rooms')
-    .update({ updated_at: stamp })
-    .eq('slug', room)
-    .then(() => { if (roomMeta) roomMeta.updated_at = stamp; }, () => {});
+  const refreshSidebar = () => {
+    if (mode === 'room' && !roomsView.hidden) refreshRooms().catch(() => {});
+  };
+  try {
+    supabase
+      .from('rooms')
+      .update({ updated_at: stamp })
+      .eq('slug', room)
+      .then((res) => {
+        if (!(res && res.error) && roomMeta) roomMeta.updated_at = stamp;
+        refreshSidebar();
+      }, refreshSidebar);
+  } catch {
+    refreshSidebar();
+  }
+  roomState = '대기 중';
+  renderRoomStatus();
 }
 
 /* ---------- 클로드 답 알림 ---------- */
@@ -673,6 +834,8 @@ function showBrowserNotification(fresh) {
 
 function notifyClaude(fresh) {
   const label = fresh.length > 1 ? `클로드 답 ${fresh.length}개` : '클로드 답';
+  roomState = '방금 답함';
+  renderRoomStatus();
   startFlash(label);
   beep();
   if ('Notification' in window && Notification.permission === 'granted') showBrowserNotification(fresh);
@@ -700,6 +863,7 @@ function handleIncoming(incoming) {
   lastSeenId = maxId;
   const fresh = added.filter((m) => String(m.author || '').toLowerCase() === 'claude' && !localIds.has(m.id));
   if (fresh.length) notifyClaude(fresh);
+  if (added.length && mode === 'room' && !roomsView.hidden) refreshRooms().catch(() => {});
 }
 
 async function pollNew() {
@@ -720,7 +884,14 @@ function renderNotifyButton() {
     notifyBtn.hidden = true;
     return;
   }
-  notifyBtn.hidden = Notification.permission !== 'default';
+  notifyBtn.hidden = false;
+  const perm = Notification.permission;
+  const on = perm === 'granted';
+  notifyBtn.classList.toggle('is-on', on);
+  notifyBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  if (on) notifyBtn.textContent = '알림 켜짐';
+  else if (perm === 'denied') notifyBtn.textContent = '알림 꺼짐 · 브라우저 설정에서 허용';
+  else notifyBtn.textContent = '답 오면 알림 받기';
 }
 
 /* ---------- 시작 ---------- */
@@ -762,6 +933,8 @@ async function startRoom(slug) {
   composerEl.hidden = false;
   countEl.hidden = false;
   roomLabelEl.textContent = room;
+  roomState = '대기 중';
+  setRoomMenu(false);
   updateRoomLink();
 
   // 방 정보(제목·맥락 노트). rooms 테이블이 없으면 null로 두고 대화 화면은 그대로 동작한다.
@@ -783,6 +956,11 @@ async function startRoom(slug) {
   }
   renderRoomBar();
   renderNotifyButton();
+
+  // 넓은 화면의 왼쪽 사이드바용 방 목록. rooms 테이블이 없으면 숨긴 채로 둔다.
+  refreshRooms()
+    .then(() => { if (mode === 'room') roomsView.hidden = false; })
+    .catch(() => { roomsView.hidden = true; });
 
   try {
     await loadAll();
@@ -848,10 +1026,12 @@ textEl.addEventListener('keydown', (ev) => {
 sendBtn.addEventListener('click', send);
 
 $('make-prompt').addEventListener('click', () => {
+  setRoomMenu(false);
   openPanel('차례 프롬프트', buildPrompt());
 });
 
 inviteClaudeBtn.addEventListener('click', () => {
+  setRoomMenu(false);
   openPanel('새 클로드 초대 프롬프트', composeInvitePrompt(roomMeta, messages));
 });
 
@@ -865,6 +1045,7 @@ $('close-panel').addEventListener('click', () => {
 });
 
 $('refresh').addEventListener('click', async () => {
+  setRoomMenu(false);
   if (!READY) return;
   try {
     if (mode === 'list') await refreshRooms();
@@ -887,11 +1068,13 @@ roomsRefreshBtn.addEventListener('click', async () => {
 
 newRoomToggleBtn.addEventListener('click', () => {
   newRoomBox.hidden = !newRoomBox.hidden;
+  newRoomToggleBtn.setAttribute('aria-expanded', newRoomBox.hidden ? 'false' : 'true');
   if (!newRoomBox.hidden) newTitleEl.focus();
 });
 
 cancelNewBtn.addEventListener('click', () => {
   newRoomBox.hidden = true;
+  newRoomToggleBtn.setAttribute('aria-expanded', 'false');
   newTitleEl.value = '';
 });
 
@@ -904,10 +1087,19 @@ newTitleEl.addEventListener('keydown', (ev) => {
 });
 
 editNoteBtn.addEventListener('click', () => {
+  setRoomMenu(false);
   noteTextEl.value = roomMeta?.context_note || '';
   noteEditor.hidden = !noteEditor.hidden;
   if (!noteEditor.hidden) noteTextEl.focus();
 });
+
+if (roomNoteToggleEl) {
+  roomNoteToggleEl.addEventListener('click', () => {
+    setRoomNoteExpanded(!roomNoteEl.classList.contains('is-expanded'));
+  });
+}
+
+window.addEventListener('resize', syncRoomNoteToggle);
 
 cancelNoteBtn.addEventListener('click', () => {
   noteEditor.hidden = true;
@@ -921,6 +1113,16 @@ saveNoteBtn.addEventListener('click', async () => {
 });
 
 notifyBtn.addEventListener('click', async () => {
+  setRoomMenu(false);
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') {
+    toast('알림이 이미 켜져 있어요');
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    toast('브라우저 설정에서 알림을 허용해 주세요');
+    return;
+  }
   try {
     const p = await Notification.requestPermission();
     toast(p === 'granted' ? '알림을 켰어요' : '알림이 꺼져 있어요');
@@ -928,6 +1130,36 @@ notifyBtn.addEventListener('click', async () => {
     toast('알림을 켜지 못했어요');
   }
   renderNotifyButton();
+});
+
+/* ---------- 방 메뉴 (⋯) ---------- */
+
+function setRoomMenu(open) {
+  if (!roomMenu) return;
+  roomMenu.hidden = !open;
+  if (roomMenuToggle) {
+    roomMenuToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    roomMenuToggle.setAttribute('aria-label', open ? '방 메뉴 닫기' : '방 메뉴 열기');
+  }
+}
+
+if (roomMenuToggle && roomMenu) {
+  roomMenuToggle.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    setRoomMenu(roomMenu.hidden);
+  });
+  document.addEventListener('click', (ev) => {
+    if (roomMenu.hidden) return;
+    if (ev.target.closest && (ev.target.closest('#room-menu') || ev.target.closest('#room-menu-toggle'))) return;
+    setRoomMenu(false);
+  });
+}
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  if (roomMenu && !roomMenu.hidden) setRoomMenu(false);
+  if (!panel.hidden) panel.hidden = true;
+  if (!noteEditor.hidden) noteEditor.hidden = true;
 });
 
 /* ---------- 부팅 ---------- */
