@@ -17,6 +17,7 @@
   }
 }
 *{box-sizing:border-box}
+[hidden]{display:none !important}
 html,body{margin:0}
 body{
   background:var(--bg); color:var(--text);
@@ -41,6 +42,9 @@ h1{
   font-family:Galmuri11,Jua,system-ui,sans-serif;
 }
 .head-l p{margin:3px 0 0; font-size:12px; color:var(--dim); font-family:monospace}
+.head-l p a{color:inherit; text-decoration:none}
+.head-l p a:hover{color:var(--text); text-decoration:underline}
+body.mode-list{padding-bottom:48px}
 .head-r{display:flex; gap:8px; align-items:center; font-size:12px; color:var(--dim)}
 .status{border:1px solid var(--line); border-radius:999px; padding:3px 9px}
 .status.live{color:var(--gpt); border-color:var(--gpt)}
@@ -160,3 +164,106 @@ textarea:focus{outline:2px solid var(--choco); outline-offset:1px}
   opacity:0; transition:opacity .18s; pointer-events:none; z-index:9;
 }
 .toast.on{opacity:1}
+
+/* ---------- 방 목록 ---------- */
+
+.rooms{
+  padding:0 16px 24px; display:flex; flex-direction:column; gap:12px;
+}
+@media (min-width:760px){
+  .rooms{max-width:720px; margin-inline:auto; width:100%}
+}
+.rooms-head{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap}
+.rooms-head h2{margin:0; font-size:17px}
+.rooms-head-actions{display:flex; gap:6px}
+.rooms button,.roombar button,.note-editor button,.room-card button,.new-room-result button,.new-room-result a.result-enter,.room-card-actions a{
+  cursor:pointer; font-family:inherit; font-size:12px; line-height:1.4;
+  background:transparent; border:1px solid var(--line); border-radius:999px;
+  color:var(--dim); padding:5px 11px; text-decoration:none;
+}
+.rooms button:hover,.roombar button:hover,.note-editor button:hover,.room-card button:hover,.new-room-result button:hover,.new-room-result a.result-enter:hover,.room-card-actions a:hover{
+  color:var(--text); border-color:var(--dim);
+}
+.rooms button.primary,.note-editor button.primary{
+  background:var(--choco); border-color:var(--choco); color:#0c1018; font-weight:700;
+}
+.rooms button:disabled,.note-editor button:disabled{opacity:.45; cursor:default}
+
+.new-room{
+  background:var(--soft); border:1px solid var(--line); border-radius:14px;
+  padding:12px 14px; display:flex; flex-direction:column; gap:8px;
+}
+.new-room label{font-size:12px; color:var(--dim)}
+.new-room-row{display:flex; gap:6px; flex-wrap:wrap; align-items:center}
+.new-room input[type="text"]{
+  flex:1 1 180px; min-width:0;
+  background:var(--bg); color:var(--text);
+  border:1px solid var(--line); border-radius:10px;
+  padding:9px 12px; font-family:inherit; font-size:15px;
+}
+.new-room input[type="text"]:focus{outline:2px solid var(--choco); outline-offset:1px}
+.hint{margin:0; font-size:11px; color:var(--dim); line-height:1.5}
+
+.rooms-list{display:flex; flex-direction:column; gap:10px}
+.room-card{
+  background:var(--soft); border:1px solid var(--line); border-radius:14px;
+  padding:12px 14px; display:flex; flex-direction:column; gap:4px;
+}
+.room-card-title{font-size:16px; font-weight:700; color:var(--text); text-decoration:none; word-break:break-word}
+.room-card-title:hover{text-decoration:underline}
+.room-card-meta{margin:0; font-size:12px; color:var(--dim); display:flex; flex-wrap:wrap; gap:4px; align-items:center}
+.room-card-slug{font-family:monospace; font-size:11px; border:1px solid var(--line); border-radius:6px; padding:1px 5px}
+.room-card-note{
+  margin:2px 0 0; font-size:13px; color:var(--dim);
+  display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden;
+}
+.room-card-actions{display:flex; gap:6px; margin-top:6px; flex-wrap:wrap}
+.rooms-foot{margin:4px 2px 0; font-size:12px; color:var(--dim)}
+.rooms-foot a{color:var(--dim)}
+
+.new-room-result{
+  background:var(--soft); border:1px solid var(--choco); border-radius:14px;
+  padding:12px 14px; display:flex; flex-direction:column; gap:8px;
+}
+.new-room-result h3{margin:0; font-size:15px; word-break:break-word}
+.result-row{display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12px}
+.result-row a{color:var(--choco); word-break:break-all}
+.result-label{margin:4px 0 0; font-size:12px; color:var(--dim)}
+.result-prompt{
+  width:100%; height:170px; resize:vertical;
+  background:var(--bg); color:var(--text);
+  border:1px solid var(--line); border-radius:10px; padding:10px;
+  font-family:inherit; font-size:12px; line-height:1.5;
+}
+
+/* ---------- 방 상단 바 ---------- */
+
+.roombar{
+  margin:0 16px 10px; padding:12px 14px;
+  border:1px solid var(--line); border-radius:14px; background:var(--soft);
+  display:flex; flex-direction:column; gap:7px;
+}
+@media (min-width:760px){
+  .roombar{max-width:720px; margin-inline:auto; width:100%}
+}
+.roombar-top{display:flex; align-items:baseline; gap:8px; flex-wrap:wrap}
+.roombar-top h2{margin:0; font-size:16px; word-break:break-word}
+.roombar-top code{font-size:11px; color:var(--dim); font-family:monospace}
+.room-note{
+  margin:0; font-size:13px; color:var(--dim);
+  white-space:pre-wrap; word-break:break-word;
+}
+.roombar-actions{display:flex; gap:6px; flex-wrap:wrap}
+.note-editor{
+  display:flex; flex-direction:column; gap:6px;
+  border-top:1px solid var(--line); padding-top:8px;
+}
+.note-editor label{font-size:12px; color:var(--dim)}
+.note-editor textarea{
+  width:100%; min-height:88px; resize:vertical;
+  background:var(--bg); color:var(--text);
+  border:1px solid var(--line); border-radius:10px; padding:10px;
+  font-family:inherit; font-size:13px; line-height:1.5;
+}
+.note-editor textarea:focus{outline:2px solid var(--choco); outline-offset:1px}
+.note-editor-actions{display:flex; gap:6px}
