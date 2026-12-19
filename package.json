@@ -1,0 +1,9 @@
+{
+  "name": "ai-chat-forme",
+  "private": true,
+  "version": "1.0.0",
+  "description": "AI Chat Forme — 정적 프론트 + Vercel serverless MCP endpoint (의존성 없음)",
+  "engines": {
+    "node": ">=18"
+  }
+}

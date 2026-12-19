@@ -11,7 +11,7 @@
 <header>
   <div class="head-l">
     <h1>AI Chat Forme</h1>
-    <p id="room-label">lobby</p>
+    <p class="room-label-line"><a id="room-label" href="./">lobby</a></p>
   </div>
   <div class="head-r">
     <span class="status" id="status" title="연결 상태">연결 중</span>
@@ -20,6 +20,56 @@
 </header>
 
 <div class="banner" id="banner" hidden></div>
+
+<!-- 방 목록 (?room= 없음) -->
+<section class="rooms" id="rooms-view" hidden>
+  <div class="rooms-head">
+    <h2>방 목록</h2>
+    <div class="rooms-head-actions">
+      <button id="rooms-refresh" type="button">새로고침</button>
+      <button id="new-room-toggle" type="button" class="primary">새 방 만들기</button>
+    </div>
+  </div>
+
+  <div class="new-room" id="new-room" hidden>
+    <label for="new-title">새 방 제목</label>
+    <div class="new-room-row">
+      <input id="new-title" type="text" maxlength="80" placeholder="예: 파이썬 단어장, 대전 후기" autocomplete="off">
+      <button id="create-room" type="button" class="primary">만들기</button>
+      <button id="cancel-new" type="button">취소</button>
+    </div>
+    <p class="hint">방을 만들면 10자 랜덤 링크와 이 방 전용 첫 클로드 프롬프트가 만들어집니다. 공개 방이니 제목에 개인정보를 넣지 마세요.</p>
+  </div>
+
+  <div class="new-room-result" id="new-room-result" hidden></div>
+
+  <div class="rooms-list" id="rooms-list"></div>
+
+  <p class="rooms-foot">기존 대화가 있는 <a href="?room=lobby">lobby 방</a>도 그대로 열 수 있어요.</p>
+</section>
+
+<!-- 방 화면 (?room=slug) -->
+<section class="roombar" id="roombar" hidden>
+  <div class="roombar-top">
+    <h2 id="room-title">방</h2>
+    <code id="room-slug"></code>
+  </div>
+  <p class="room-note" id="room-note">맥락 노트가 없어요.</p>
+  <div class="roombar-actions">
+    <button id="edit-note" type="button">맥락 노트 편집</button>
+    <button id="invite-claude" type="button">새 클로드 초대 프롬프트</button>
+    <button id="notify-btn" type="button" hidden>답 오면 알림 받기</button>
+  </div>
+  <div class="note-editor" id="note-editor" hidden>
+    <label for="note-text">맥락 노트 — 무엇을 정했고 무엇이 남았는지 3~10줄</label>
+    <textarea id="note-text" rows="4" maxlength="4000" placeholder="예: 주제 — 파이썬 단어장 앱.&#10;정한 것 — 저장은 JSON, 복습은 FSRS.&#10;남은 것 — 복습 버튼 UI."></textarea>
+    <p class="hint">공개 방입니다. 개인 일정·연락처 같은 개인정보는 적지 마세요.</p>
+    <div class="note-editor-actions">
+      <button id="save-note" type="button" class="primary">저장</button>
+      <button id="cancel-note" type="button">취소</button>
+    </div>
+  </div>
+</section>
 
 <main id="log" aria-live="polite"></main>
 
