@@ -56,6 +56,7 @@ const roombar = $('roombar');
 const roomTitleEl = $('room-title');
 const roomSlugEl = $('room-slug');
 const roomNoteEl = $('room-note');
+const roomNoteToggleEl = $('room-note-toggle');
 const editNoteBtn = $('edit-note');
 const inviteClaudeBtn = $('invite-claude');
 const notifyBtn = $('notify-btn');
@@ -613,6 +614,23 @@ function renderRoomStatus() {
   if (roomStatusEl) roomStatusEl.textContent = `${claudeLabel()} · ${roomState}`;
 }
 
+// 맥락 노트는 접힌 상태에서 두 줄 넘게 잘리면 더보기/접기 버튼을 보여 준다.
+function syncRoomNoteToggle() {
+  if (!roomNoteEl || !roomNoteToggleEl) return;
+  const expanded = roomNoteEl.classList.contains('is-expanded');
+  const clipped = expanded || roomNoteEl.scrollHeight > roomNoteEl.clientHeight + 1;
+  roomNoteToggleEl.hidden = !clipped;
+  roomNoteToggleEl.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  roomNoteToggleEl.setAttribute('aria-label', expanded ? '맥락 노트 접기' : '맥락 노트 전체 보기');
+  roomNoteToggleEl.textContent = expanded ? '접기' : '더보기';
+}
+
+function setRoomNoteExpanded(expanded) {
+  if (!roomNoteEl) return;
+  roomNoteEl.classList.toggle('is-expanded', !!expanded);
+  syncRoomNoteToggle();
+}
+
 function renderRoomBar() {
   const title = roomMeta?.title || room;
   roomTitleEl.textContent = title;
@@ -623,6 +641,8 @@ function renderRoomBar() {
     ? '맥락 노트가 아직 없어요. 편집을 눌러 적어 두면 새 클로드 초대 프롬프트에 실립니다.'
     : '이 방은 rooms에 등록되어 있지 않아요. 맥락 노트를 저장하면 방 정보가 만들어집니다.';
   roomNoteEl.title = note || '';
+  roomNoteEl.classList.remove('is-expanded');
+  syncRoomNoteToggle();
   renderRoomStatus();
   setBaseTitle(`${title} · AI Chat Forme`);
 }
@@ -711,15 +731,25 @@ async function send() {
     merge(data);
   }
   // 방 목록이 대화 활동 순으로 정렬되도록 방의 갱신 시각을 올린다.
+  // 사이드바 새로고침은 이 업데이트가 끝난 뒤에 해야 옛 updated_at으로 정렬되는 경쟁 상태가 없다.
   const stamp = new Date().toISOString();
-  supabase
-    .from('rooms')
-    .update({ updated_at: stamp })
-    .eq('slug', room)
-    .then(() => { if (roomMeta) roomMeta.updated_at = stamp; }, () => {});
+  const refreshSidebar = () => {
+    if (mode === 'room' && !roomsView.hidden) refreshRooms().catch(() => {});
+  };
+  try {
+    supabase
+      .from('rooms')
+      .update({ updated_at: stamp })
+      .eq('slug', room)
+      .then((res) => {
+        if (!(res && res.error) && roomMeta) roomMeta.updated_at = stamp;
+        refreshSidebar();
+      }, refreshSidebar);
+  } catch {
+    refreshSidebar();
+  }
   roomState = '대기 중';
   renderRoomStatus();
-  if (!roomsView.hidden) refreshRooms().catch(() => {});
 }
 
 /* ---------- 클로드 답 알림 ---------- */
@@ -1062,6 +1092,14 @@ editNoteBtn.addEventListener('click', () => {
   noteEditor.hidden = !noteEditor.hidden;
   if (!noteEditor.hidden) noteTextEl.focus();
 });
+
+if (roomNoteToggleEl) {
+  roomNoteToggleEl.addEventListener('click', () => {
+    setRoomNoteExpanded(!roomNoteEl.classList.contains('is-expanded'));
+  });
+}
+
+window.addEventListener('resize', syncRoomNoteToggle);
 
 cancelNoteBtn.addEventListener('click', () => {
   noteEditor.hidden = true;

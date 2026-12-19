@@ -395,6 +395,24 @@ input:focus-visible, textarea:focus-visible{outline-offset:1px}
   white-space:pre-wrap; word-break:break-word;
   max-height:calc(3em + 7px); overflow:hidden;
 }
+/* 펼친 맥락 노트는 전체를 보여 준다 */
+.room-note.is-expanded{
+  max-height:none; overflow:visible;
+  -webkit-line-clamp:unset; line-clamp:unset;
+  padding-bottom:2px;
+}
+/* 접힌 맥락 노트 아래 더보기/접기 버튼 */
+.roombar .room-note-toggle{
+  display:flex; align-items:center; justify-content:center; gap:4px;
+  width:calc(100% + 20px); min-height:28px; margin:-6px -10px 6px; padding:4px 14px 6px 32px;
+  background:var(--panel); border:0; border-radius:0;
+  color:var(--accent); font-size:12px; font-weight:600; line-height:1.4;
+  text-align:center; cursor:pointer;
+}
+.roombar .room-note-toggle:hover{background:var(--soft); border-color:transparent}
+.roombar .room-note-toggle::after{content:"▾"; font-size:10px; line-height:1}
+.roombar .room-note-toggle[aria-expanded="true"]::after{content:"▴"}
+.room-note.is-expanded + .room-note-toggle{margin-top:0}
 .room-note::before{
   content:""; position:absolute; left:12px; top:9px; width:13px; height:13px;
   background:var(--accent);
@@ -629,7 +647,8 @@ textarea#text:focus, textarea#text:focus-visible{outline:none}
   .roombar{padding-left:6px; padding-right:6px}
   .roombar-head{gap:4px}
   .room-menu{right:8px}
-  .room-note, .note-editor{margin-left:-6px; margin-right:-6px}
+  .roombar .room-note-toggle{min-height:44px; width:calc(100% + 12px)}
+  .room-note, .roombar .room-note-toggle, .note-editor{margin-left:-6px; margin-right:-6px}
   .row .wrap{max-width:84%}
 }
 
@@ -675,7 +694,8 @@ textarea#text:focus, textarea#text:focus-visible{outline:none}
   body:not(.mode-list) .chat-blank{display:none}
 
   .roombar{padding-top:10px; padding-left:14px; padding-right:14px}
-  .room-note, .note-editor{margin-left:-14px; margin-right:-14px}
+  .roombar .room-note-toggle{width:calc(100% + 28px)}
+  .room-note, .roombar .room-note-toggle, .note-editor{margin-left:-14px; margin-right:-14px}
   .roombar-head{gap:10px}
   .room-menu{right:14px; top:60px}
   #log{padding:18px 24px 12px}
