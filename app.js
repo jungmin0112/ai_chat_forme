@@ -582,6 +582,13 @@ async function send() {
     for (const m of data) localIds.add(m.id); // 내가 방금 올린 메시지는 알림 대상에서 뺀다
     merge(data);
   }
+  // 방 목록이 대화 활동 순으로 정렬되도록 방의 갱신 시각을 올린다.
+  const stamp = new Date().toISOString();
+  supabase
+    .from('rooms')
+    .update({ updated_at: stamp })
+    .eq('slug', room)
+    .then(() => { if (roomMeta) roomMeta.updated_at = stamp; }, () => {});
 }
 
 /* ---------- 클로드 답 알림 ---------- */

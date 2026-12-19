@@ -83,6 +83,12 @@ function isAuthorized(req) {
 
 /* ---------- Supabase REST ---------- */
 
+// 새 API 키(sb_publishable_…, sb_secret_…)는 apikey 헤더에만 넣는다.
+// Authorization: Bearer 는 JWT 형식의 레거시 키(anon·service_role)에만 붙인다.
+function needsBearer(key) {
+  return !/^sb_/.test(String(key || ''));
+}
+
 function getSupabase() {
   const url = String(process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || '';
@@ -95,9 +101,9 @@ async function supabaseRequest(path, { method = 'GET', body, prefer } = {}) {
   const { url, key } = getSupabase();
   const headers = {
     apikey: key,
-    Authorization: `Bearer ${key}`,
     Accept: 'application/json'
   };
+  if (needsBearer(key)) headers.Authorization = `Bearer ${key}`;
   let payload;
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';

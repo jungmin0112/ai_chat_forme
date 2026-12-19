@@ -54,9 +54,14 @@ request() {
   local path="$2"
   shift 2
   local out http body
+  # 새 publishable 키(sb_…)는 apikey 헤더에만 넣는다. Bearer 는 JWT 레거시 키에만.
+  local auth_args=(-H "apikey: $API_KEY")
+  case "$API_KEY" in
+    sb_*) ;;
+    *) auth_args+=(-H "Authorization: Bearer $API_KEY") ;;
+  esac
   if ! out="$(curl -sS -X "$method" \
-      -H "apikey: $API_KEY" \
-      -H "Authorization: Bearer $API_KEY" \
+      "${auth_args[@]}" \
       -H "Content-Type: application/json" \
       "$@" \
       -w $'\n%{http_code}' \
